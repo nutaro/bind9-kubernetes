@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: dns-bind-pv
+  labels:
+    app: bind
+spec:
+  storageClassName: standard
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  hostPath:
+    path: /data/bind/
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dns-bind-pvc
+  labels:
+    app: bind
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: dns-bind-named-pv
+  labels:
+    app: bind
+spec:
+  storageClassName: standard
+  capacity:
+    storage: 512Mi
+  accessModes:
+    - ReadWriteOnce
+  hostPath:
+    path: /data/named.conf
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dns-bind-named-pvc
+  labels:
+    app: bind
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dns-bind
+  labels:
+    app: bind
+spec:
+  selector:
+    matchLabels:
+      app: bind
+  template:
+    metadata:
+      labels:
+        app: bind
+    spec:
+      containers:
+        - name: bind
+          image: ubuntu/bind9
+          env:
+            - name: TZ
+              value: UTC
+            - name: BIND9_USER
+              value: bind
+          ports:
+            - containerPort: 53
+          volumeMounts:
+            - mountPath: /var/lib/bind
+              name: persistent-storage
+            - mountPath: /etc/bind/named.conf
+              name: persistent-file
+      volumes:
+        - name: persistent-file
+          persistentVolumeClaim:
+            claimName: dns-bind-named-pvc
+        - name: persistent-storage
+          persistentVolumeClaim:
+            claimName: dns-bind-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dns-bind-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: bind
+  ports:
+    - port: 53
+      targetPort: 53
+      protocol: UDP
